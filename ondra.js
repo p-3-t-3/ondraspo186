@@ -67,6 +67,10 @@ let port0A       = 0xFF;
 let port09       = 0xFF;   // A1=0: Melodik data byte (SN76489) / tiskárna
 let melodikStb   = 0;      // stav STB bitu (bit 3 portu 0Ah) — sestupná hrana = zápis na SN76489
 let psg          = null;   // SN76489 instance (inicializuje se při startu pokud je SN76489.js načteno)
+// Zisk jednoho kanálu Melodiku — MUSÍ být stejný jako SN76489Audio.CHANNEL_GAIN
+// ve webulátoru SORD m5, aby obě emulace hrály stejně hlasitě.
+// 0.25: tři tóny naplno = 0.75, bez ořezu.
+const MELODIK_CHANNEL_GAIN = 0.25;
 let melodikBusyTimer = null;
 let videoEnabled = false;
 let mp1Enabled   = false;  // MP1: false=ROM v 0x0000-0x3FFF, true=RAM
@@ -475,7 +479,7 @@ function _flushAudioFrame(totalTstates) {
   let psgBuf = null;
   if (psg && audioCtx) {
     psgBuf = new Float32Array(_audioFrameBuf.length);
-    psg.renderChannels(psgBuf, audioCtx.sampleRate, 0.4);
+    psg.renderChannels(psgBuf, audioCtx.sampleRate, MELODIK_CHANNEL_GAIN);
   }
 
   const copy = new Uint8Array(_audioFrameBuf);
@@ -686,20 +690,60 @@ function setKeyboardInput(code, source, pressed) {
   updateLeds();
 }
 
+// Fyzicky držené klávesy. Systém nemusí poslat keyup (např. macOS po
+// Shift+Cmd+5 převezme klávesnici a okno ani nedostane blur), a pak by
+// klávesa zůstala v matici „zaseknutá“. Proto stav průběžně opravujeme.
+const physicalKeysDown = new Set();
+
+function releasePhysicalKeys() {
+  for (const code of Array.from(physicalKeysDown)) {
+    physicalKeysDown.delete(code);
+    setKeyboardInput(code, `physical:${code}`, false);
+  }
+}
+
+// Přeřazovače porovnáme se stavem, který hlásí prohlížeč v každé události.
+const MODIFIER_FLAGS = {
+  ShiftLeft:    e => e.shiftKey,
+  ShiftRight:   e => e.shiftKey,
+  AltLeft:      e => e.altKey,
+  AltRight:     e => e.altKey || !!e.getModifierState?.('AltGraph'),
+  ControlLeft:  e => e.ctrlKey,
+  ControlRight: e => e.ctrlKey,
+};
+
+function syncModifierKeys(e) {
+  for (const code of Array.from(physicalKeysDown)) {
+    const isHeld = MODIFIER_FLAGS[code];
+    if (isHeld && !isHeld(e)) {
+      physicalKeysDown.delete(code);
+      setKeyboardInput(code, `physical:${code}`, false);
+    }
+  }
+}
+
 function keyDown(e) {
+  // Cmd (Meta) patří systému a prohlížeči. Dokud je držen, macOS neposílá
+  // keyup ostatních kláves, proto vše pustíme a zkratku necháme projít.
+  if (e.key === 'Meta' || e.metaKey) { releasePhysicalKeys(); return; }
+  syncModifierKeys(e);
   if (!KEY_MAP_CODE[e.code]) return;
+  physicalKeysDown.add(e.code);
   setKeyboardInput(e.code, `physical:${e.code}`, true);
   e.preventDefault();
 }
 
 function keyUp(e) {
+  syncModifierKeys(e);
   if (!KEY_MAP_CODE[e.code]) return;
+  physicalKeysDown.delete(e.code);
   setKeyboardInput(e.code, `physical:${e.code}`, false);
   e.preventDefault(); // mezerník by jinak „stiskl“ zaměřené tlačítko panelu
 }
 
 function resetKeyboardInputs() {
   keyboardInputSources.clear();
+  physicalKeysDown.clear();
   onscreenPointers.clear();
   io.fill(0xFF);
   document.querySelectorAll('.osk-key.pressed, .osk-key.latched').forEach(button => {
@@ -710,6 +754,13 @@ function resetKeyboardInputs() {
 }
 
 function keyFocusLost() { resetKeyboardInputs(); }
+
+// Přepnutí karty / minimalizace: keyup by také nedorazil.
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) resetKeyboardInputs();
+});
+// Myš nese stav přeřazovačů, takže kliknutí do okna opraví zaseknutý Shift.
+window.addEventListener('pointerdown', syncModifierKeys, true);
 
 function initOnscreenKeyboard() {
   const keyboard = document.getElementById('onscreen-keyboard');
