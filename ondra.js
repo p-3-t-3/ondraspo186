@@ -306,6 +306,15 @@ function wrapIORead(port) {
 //    Na konci frame pošleme celý buffer do AudioWorklet.
 //    Worklet přehraje sample po samplu — každá změna tónu je časově přesná.
 //
+//  Model zvukového obvodu (multivibrátor V15/V16) — úprava Milana Práčka:
+//    Každá hrana záchytného registru (změna na nenulový tón) vygeneruje JEDEN
+//    kladný pulz (půlvlnu sinu) o šířce SND_BURST_MS. Rozteč pulzů určuje
+//    slyšitelnou frekvenci (trik „jiný tón" z návodu — programy, které tvoří
+//    zvuk krátkými pulzy). Pokud program tón přidrží, multivibrátor po pulzu
+//    volně kmitá na pevné frekvenci ONDRA_FREQS[tón] (sluší se: pulz ≥ 420 T
+//    = 0,21 ms, ideálně ≥ 0,35 ms a < 0,6 ms, jinak dojde k zpětnému
+//    překlopení). Návrat na tón 0 pulz okamžitě ukončí.
+//
 //  Audio buffer format: Uint8Array, jeden byte na vzorek
 //    bit  5:   úroveň přehrávané pásky
 //    bit  4:   páska hraje (příposlech vstupu magnetofonu)
@@ -316,6 +325,12 @@ function wrapIORead(port) {
 // ----------------------------------------------------------------------------
 
 const ONDRA_FREQS = [0, 384, 606, 827, 1366, 1508, 1615, 1753];
+
+// Parametry modelu multivibrátoru (měřeno, viz „5.2 Tvorba melódie"):
+//   SND_BURST_MS  – šířka impulzu vyvolaného hranou záchytu (~0,2 ms).
+//   SND_BURST_AMP – amplituda impulzu i volného běhu tónu.
+const SND_BURST_MS  = 0.2;
+const SND_BURST_AMP = 0.2;
 
 let audioCtx    = null;
 let soundTone   = 0;
@@ -330,12 +345,20 @@ let _audioTape     = 0;    // bity 5-4 audio bufferu
 
 // AudioWorklet kód — generuje průběh sample po samplu
 const WORKLET_CODE = `
+const BURST_MS  = ${SND_BURST_MS};
+const BURST_AMP = ${SND_BURST_AMP};
 class OndraSound extends AudioWorkletProcessor {
   constructor() {
     super();
     this._tone    = 0;
-    this._phase   = 0;
     this._casLvl  = 0;
+    // Model multivibrátoru
+    this._prevTone = 0;   // tón v minulém vzorku
+    this._burst    = 0;   // zbývající vzorky běžícího pulzu
+    this._burstLen = 0;
+    this._oscTone  = 0;   // tón volného běhu
+    this._freePh   = 0;   // fáze volného běhu
+    this._burstSamples = Math.max(1, Math.round(BURST_MS * 0.001 * sampleRate));
     this._tape    = 0;
     // Fronta snímků: emulátor je posílá z setInterval, který kolísá proti
     // hodinám zvukové karty. Rezerva dvou snímků výkyvy vyrovná; při
@@ -355,6 +378,11 @@ class OndraSound extends AudioWorkletProcessor {
         this._buf = null;
         this._psgBuf = null;
         this._prefill = true;
+        this._tone = 0;
+        this._prevTone = 0;
+        this._burst = 0;
+        this._oscTone = 0;
+        this._freePh = 0;
       }
     };
   }
@@ -381,14 +409,41 @@ class OndraSound extends AudioWorkletProcessor {
         this._casLvl =  packed       & 0x01;
         this._tape   = (packed >> 4) & 0x03;
       }
-      // Generovat vzorek: kazetový beeper + tónový oscilátor (čtvercový průběh)
+      const tone = this._tone;
+
+      // ── Model multivibrátoru ───────────────────────────────────────
+      // Hrana záchytného registru (změna tónu) spustí jeden pulz
+      // (~BURST_MS). Po skončení pulzu, pokud program tón stále drží,
+      // multivibrátor volně kmitá na pevné frekvenci daného tónu.
+      if (tone !== this._prevTone) {
+        if (tone > 0) {
+          this._burstLen = this._burstSamples;
+          this._burst    = this._burstLen;
+          this._oscTone  = tone;
+          this._freePh   = 0;
+        } else {
+          this._burst   = 0;
+          this._oscTone = 0;
+        }
+        this._prevTone = tone;
+      }
+
+      let osc = 0;
+      if (this._burst > 0) {
+        const ph = 1 - this._burst / this._burstLen; // 0 → 1
+        osc += Math.sin(ph * Math.PI) * BURST_AMP;
+        this._burst--;
+        if (this._burst === 0) this._freePh = 0.5;
+      } else if (tone > 0) {
+        this._freePh = (this._freePh + freqs[this._oscTone] / sampleRate) % 1;
+        osc += (this._freePh < 0.5 ? 1 : -1) * BURST_AMP;
+      }
+
+      // Kazetový beeper + tónový oscilátor
       let s = this._casLvl ? 0.2 : -0.2;
       // Příposlech pásky
       if (this._tape & 0x01) s += this._tape & 0x02 ? 0.15 : -0.15;
-      if (this._tone > 0) {
-        this._phase = (this._phase + freqs[this._tone] / sampleRate) % 1;
-        s += this._phase < 0.5 ? 0.2 : -0.2;
-      }
+      s += osc;
       // Melodik (SN76489) mix
       if (this._psgBuf && this._psgPos < this._psgBuf.length) {
         s += this._psgBuf[this._psgPos++];
@@ -402,16 +457,50 @@ class OndraSound extends AudioWorkletProcessor {
 registerProcessor('ondra-sound', OndraSound);
 `;
 
-// Prohlížeč pustí zvuk až po interakci uživatele. Při spuštění bez kliknutí
-// (např. z parametrů URL) zůstane AudioContext uspaný, dokud ho neprobudí
-// první klik nebo klávesa.
+// Zvuk je ve výchozím stavu zapnutý, ale hrát začne až po prvním kliknutí
+// nebo klávese — i když by ho prohlížeč pustil sám (Ondra nemá „řvát“ hned
+// po spuštění z odkazu). Do té doby ukazuje obrazovka hlášku #sound-hint.
 let soundEnabled = true;
+let userGestured = false;
 
+// Probudí kontext z jakéhokoli neběžícího stavu: Safari ho při přepnutí
+// aplikace uspí nebo přeruší (stav 'interrupted'). Před prvním gestem nic.
 function wakeAudio() {
-  if (audioCtx && soundEnabled && audioCtx.state === 'suspended') audioCtx.resume();
+  if (!userGestured || !audioCtx || !soundEnabled || document.hidden) return;
+  if (audioCtx.state === 'running' || audioCtx.state === 'closed') return;
+  audioCtx.resume().catch(() => { /* Zkusí se znovu při dalším gestu. */ });
 }
-window.addEventListener('pointerdown', wakeAudio);
-window.addEventListener('keydown', wakeAudio);
+function onUserGesture() {
+  if (!userGestured) { userGestured = true; updateSoundHint(); }
+  wakeAudio();
+}
+window.addEventListener('pointerdown', onUserGesture);
+window.addEventListener('keydown', onUserGesture);
+window.addEventListener('focus', wakeAudio);
+document.addEventListener('visibilitychange', () => {
+  // Skrytá karta: emulace stojí (emulatorFrame). Po návratu zahodit, co
+  // zbylo ve zvukové frontě, ať nehraje zastaralý kus.
+  if (!document.hidden && audioCtx) {
+    if (window._soundNode) window._soundNode.port.postMessage({ type: 'reset' });
+    _audioFramePos = 0;
+  }
+  wakeAudio();
+  updateSoundHint();
+});
+
+// Hláška přes obrazovku: zvuk je zapnutý, ale prohlížeč ho ještě nepustil
+// (čeká na kliknutí). Lidé nápovědu nečtou, takže to musí být vidět na obrazu.
+function updateSoundHint() {
+  const hint = document.getElementById('sound-hint');
+  if (!hint) return;
+  const blocked = running && soundEnabled && !document.hidden && (!userGestured
+    || (audioCtx && audioCtx.state !== 'running' && audioCtx.state !== 'closed'));
+  hint.hidden = !blocked;
+}
+document.getElementById('sound-hint')?.addEventListener('click', () => {
+  onUserGesture();
+  document.getElementById('screen')?.focus?.();
+});
 
 // Návrat na stránku z bfcache (tlačítko Zpět): výstup během skrytí stál,
 // takže zahodit nahromaděné snímky a začít s čistou frontou.
@@ -422,13 +511,14 @@ window.addEventListener('pageshow', e => {
   if (!e.persisted || !audioCtx) return;
   if (window._soundNode) window._soundNode.port.postMessage({ type: 'reset' });
   _audioFramePos = 0;
-  if (soundEnabled) audioCtx.resume();
+  wakeAudio();
 });
 
 function setSoundEnabled(on) {
   soundEnabled = !!on;
+  updateSoundHint();
   if (!audioCtx) return;
-  if (soundEnabled) audioCtx.resume();
+  if (soundEnabled) wakeAudio();
   else audioCtx.suspend();
 }
 
@@ -436,7 +526,10 @@ function initAudio() {
   if (audioCtx) return;
   try {
     audioCtx = new (window.AudioContext || window.webkitAudioContext)();
-    if (!soundEnabled) audioCtx.suspend();
+    // Před prvním gestem držet potichu, i kdyby prohlížeč zvuk dovolil.
+    if (!soundEnabled || !userGestured) audioCtx.suspend();
+    // Uspání prohlížečem (ne vypnutím zvuku) se pokusíme hned vrátit.
+    audioCtx.onstatechange = () => { wakeAudio(); updateSoundHint(); };
     const blob = new Blob([WORKLET_CODE], { type: 'application/javascript' });
     const url  = URL.createObjectURL(blob);
     audioCtx.audioWorklet.addModule(url).then(() => {
@@ -529,7 +622,7 @@ function initVideo() {
 // Barvy pixelů v pořadí ABGR (Uint32 nad RGBA bufferem, little-endian).
 const DISPLAY_COLORS = {
   white: { label: 'Bílá',          on: 0xFFFFFFFF, css: '#ffffff' },
-  green: { label: 'Zelený fosfor', on: 0xFF66FF33, css: '#33ff66' },
+  green: { label: 'Zelená',        on: 0xFF66FF33, css: '#33ff66' },
   amber: { label: 'Jantar',        on: 0xFF00B0FF, css: '#ffb000' },
 };
 let COLOR_ON  = DISPLAY_COLORS.white.on;
@@ -582,7 +675,8 @@ function cyclesPerFrame() {
 // ----------------------------------------------------------------------------
 
 function emulatorFrame() {
-  if (!running || paused) return;
+  // Skrytá karta: setInterval by běžel dál (jen přiškrcený), takže stát.
+  if (!running || paused || document.hidden) return;
 
   // Přerušení na začátek frame — Z80.js interrupt() je jednorázové (edge trigger)
   try { cpu.interrupt(false, 0xFF); }
@@ -618,7 +712,6 @@ function emulatorFrame() {
   _flushAudioFrame(target);
   totalFrames++;
   dbgIoReads = 0;
-  if (totalFrames % 25 === 0) setStatus(`▶ ${totalFrames} snímků`);
 }
 
 // ----------------------------------------------------------------------------
@@ -726,6 +819,8 @@ function keyDown(e) {
   // Cmd (Meta) patří systému a prohlížeči. Dokud je držen, macOS neposílá
   // keyup ostatních kláves, proto vše pustíme a zkratku necháme projít.
   if (e.key === 'Meta' || e.metaKey) { releasePhysicalKeys(); return; }
+  // Nabídka ROM a jiná formulářová pole si klávesy (šipky, Enter) nechají.
+  if (e.target?.closest?.('input, select, textarea')) return;
   syncModifierKeys(e);
   if (!KEY_MAP_CODE[e.code]) return;
   physicalKeysDown.add(e.code);
@@ -870,8 +965,8 @@ function startEmulator(romData) {
 
   document.getElementById('overlay')?.classList.add('hidden');
   running = true; paused = false;
-  setStatus('▶ Startuji…');
   frameHandle = setInterval(emulatorFrame, FRAME_MS);
+  updateSoundHint();
 }
 
 function resetEmulator() {
@@ -879,12 +974,12 @@ function resetEmulator() {
   _resetState();
   cpu.reset();
   updateLeds();
-  setStatus('↺ Reset');
   if (!running) { running = true; frameHandle = setInterval(emulatorFrame, FRAME_MS); }
 }
 
 function stopEmulator() {
   running = false;
+  updateSoundHint();
   if (frameHandle) { clearInterval(frameHandle); frameHandle = null; }
   window.removeEventListener('keydown', keyDown);
   window.removeEventListener('keyup',   keyUp);
@@ -894,7 +989,6 @@ function stopEmulator() {
 function togglePause() {
   if (!cpu) return;
   paused = !paused;
-  setStatus(paused ? '⏸ Pozastaveno' : '▶ Pokračuji');
 }
 
 function triggerNMI() {
@@ -1361,9 +1455,18 @@ function loadSnapshotFile(file) {
 //  UI helpers
 // ----------------------------------------------------------------------------
 
+// Krátká hláška přes obraz (načítání, chyby): po 8 s zmizí, kliknutím hned.
+let statusTimer = null;
 function setStatus(msg) {
   const el = document.getElementById('status');
-  if (el) el.textContent = msg;
+  if (!el) return;
+  if (!el.dataset.wired) {
+    el.dataset.wired = '1';
+    el.addEventListener('click', () => { clearTimeout(statusTimer); el.hidden = true; });
+  }
+  clearTimeout(statusTimer);
+  el.textContent = msg; el.hidden = !msg;
+  if (msg) statusTimer = setTimeout(() => { el.hidden = true; }, 8000);
 }
 
 // ----------------------------------------------------------------------------

@@ -75,6 +75,21 @@
     #overlay .big { font-size: 16px; letter-spacing: 3px; color: var(--phos); text-transform: uppercase; }
     #overlay.hidden { display: none; }
 
+    /* Hláška „zvuk čeká na kliknutí“ — prohlížeč pustí zvuk až po interakci */
+    .sound-hint {
+      position: absolute; left: 50%; bottom: 24px; transform: translateX(-50%); z-index: 3;
+      max-width: calc(100% - 40px);
+      background: rgba(0,0,0,.82); color: var(--phos);
+      border: 1px solid var(--brass); border-radius: 6px; padding: 8px 14px;
+      font: inherit; font-size: 13px; letter-spacing: 2px; text-transform: uppercase;
+      cursor: pointer; box-shadow: 0 0 18px rgba(201,162,75,.25);
+      animation: sound-hint-pulse 2.4s ease-in-out infinite;
+    }
+    .sound-hint[hidden] { display: none; }
+    .sound-hint:hover, .sound-hint:focus-visible { background: #000; border-color: var(--phos); outline: none; }
+    @keyframes sound-hint-pulse { 50% { border-color: var(--accent); box-shadow: none; } }
+    @media (prefers-reduced-motion: reduce) { .sound-hint { animation: none; } }
+
     /* CRT v celoobrazovkovém režimu — zvětši plátno, zachovej pixely a poměr */
     .stage:fullscreen {
       background: #000; display: flex; align-items: center; justify-content: center;
@@ -86,9 +101,10 @@
     /* přetažení souboru na obrazovku */
     .stage.drag .crt { outline: 2px dashed var(--brass); outline-offset: 6px; }
 
-    /* ---- pod obrazovkou: celá obrazovka + LED + stav ---- */
-    .under { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
-    .leds { display: flex; gap: 12px; align-items: center; }
+    /* ---- pod obrazovkou: vlevo LED Ondry, vpravo kompaktní ovládání obrazu ----
+       Funkce s více volbami (barva…) = rozbalovací seznam, zap/vyp = tlačítko. */
+    .under { display: flex; align-items: center; justify-content: flex-end; gap: 6px; flex-wrap: wrap; }
+    .leds { display: flex; gap: 12px; align-items: center; margin-right: auto; }
     .led-item { display: flex; align-items: center; gap: 5px; font-size: 10px; letter-spacing: 1px; opacity: .7; }
     .led {
       display: inline-block; width: 9px; height: 9px; border-radius: 50%;
@@ -96,13 +112,38 @@
     }
     .led.on.led-green  { background: #7dff7d; box-shadow: 0 0 8px #7dff7d; }
     .led.on.led-yellow { background: #ffd34d; box-shadow: 0 0 8px #ffd34d; }
-    #status { font-size: 12px; opacity: .8; min-height: 16px; }
-
-    #fullscreen {
+    .ctl {
+      height: 30px; display: inline-flex; align-items: center; gap: 6px;
       background: #3a4136; color: var(--phos); border: 1px solid var(--edge); border-radius: 7px;
-      padding: 9px 16px; font-family: inherit; font-size: 12px; letter-spacing: 1px; cursor: pointer;
+      padding: 0 12px; font-family: inherit; font-size: 12px; letter-spacing: 1px; cursor: pointer;
     }
-    #fullscreen:hover { background: #47503f; color: var(--brass); }
+    .ctl:hover { background: #47503f; color: var(--brass); }
+    .ctl[aria-pressed="true"] { box-shadow: inset 0 0 0 1px rgba(201,162,75,.5); color: var(--brass); }
+    .ctl:focus-visible, .ctl.pick:focus-within { outline: 1px solid rgba(201,162,75,.6); outline-offset: 1px; }
+    .ctl.pick { padding: 0 6px 0 10px; }
+    .ctl .chip { width: 10px; height: 14px; border-radius: 2px; flex: none; box-shadow: inset 0 0 0 1px rgba(0,0,0,.5); }
+    .ctl .chip.lines { background: repeating-linear-gradient(to bottom, #c8e0c8 0 2px, #000 2px 4px); }
+    .ctl.pick select {
+      appearance: none; -webkit-appearance: none; background: transparent; border: 0; color: inherit;
+      font: inherit; letter-spacing: inherit; cursor: pointer; outline: none; padding: 0 16px 0 0;
+      background-image: linear-gradient(45deg, transparent 50%, currentColor 50%), linear-gradient(135deg, currentColor 50%, transparent 50%);
+      background-position: right 5px center, right 1px center; background-size: 4px 4px; background-repeat: no-repeat;
+    }
+    .ctl.pick select option { background: var(--panel); color: var(--phos); }
+
+    /* hláška přes obraz — stejný vzhled jako .sound-hint, ale nahoře a bez pulzování */
+    .toast {
+      position: absolute; left: 50%; top: 24px; transform: translateX(-50%); z-index: 3;
+      max-width: calc(100% - 40px); width: max-content; text-align: center;
+      background: rgba(0,0,0,.82); color: var(--phos);
+      border: 1px solid var(--brass); border-radius: 6px; padding: 8px 14px;
+      font-size: 13px; letter-spacing: 1px; cursor: pointer;
+      box-shadow: 0 0 18px rgba(201,162,75,.25);
+      animation: toast-in .2s ease-out;
+    }
+    .toast[hidden] { display: none; }
+    @keyframes toast-in { from { opacity: 0; transform: translate(-50%, -6px); } }
+    @media (prefers-reduced-motion: reduce) { .toast { animation: none; } }
 
     /* ---- ovládací sloupec ---- */
     .rail {
@@ -114,20 +155,15 @@
     .rail hr { width: 100%; height: 1px; border: 0; background: var(--edge); opacity: .6; margin: 2px 0; }
     .label { font-size: 10px; letter-spacing: 2px; opacity: .55; text-transform: uppercase; }
 
-    /* předvolby ROM — segmentový přepínač */
-    .presets {
-      display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px;
-      background: var(--bay); padding: 4px; border-radius: 9px; border: 1px solid var(--edge);
+    /* výběr ROM — rozbalovací nabídka v šachtě EPROM (jako IQ 151 a Maťo) */
+    .rom-select {
+      width: 100%; min-width: 0; background: var(--act); color: var(--brass);
+      border: 1px solid var(--edge); border-radius: 6px; padding: 4px 6px;
+      font-family: inherit; font-size: 12px; cursor: pointer;
     }
-    .presets button {
-      background: transparent; color: var(--phos); border: 0; border-radius: 6px;
-      padding: 8px 2px; font-family: inherit; font-size: 11px; letter-spacing: 1px; cursor: pointer; opacity: .6;
-    }
-    .presets button:hover { opacity: 1; }
-    .presets button.on {
-      background: linear-gradient(#3a4436, #2f382c); opacity: 1; color: var(--brass);
-      box-shadow: inset 0 0 0 1px rgba(201,162,75,.35), 0 1px 2px rgba(0,0,0,.5);
-    }
+    .rom-select:hover { background: var(--act-hi); }
+    .rom-select:focus { outline: 1px solid rgba(201,162,75,.5); }
+    .rom-select.empty { color: #7c877a; }
 
     /* médijní šachta (EPROM / program / kazeta) */
     .slot {
@@ -164,20 +200,6 @@
     .btns button:hover { background: #47503f; }
     #btn-reset:hover { color: var(--danger); box-shadow: inset 0 0 0 1px rgba(217,139,95,.4); }
 
-    /* obraz — barvy luminoforu a scanlines */
-    .palette { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
-    .swatch {
-      display: flex; align-items: center; gap: 10px; cursor: pointer; text-align: left;
-      background: var(--bay); border: 1px solid var(--edge); border-radius: 8px; padding: 7px 10px;
-      color: var(--phos); font-family: inherit;
-    }
-    .swatch:hover { background: var(--bay-hi); }
-    .swatch.on { box-shadow: inset 0 0 0 1px rgba(201,162,75,.5); }
-    .swatch .chips { display: flex; gap: 3px; flex: none; }
-    .swatch .chips i { width: 12px; height: 16px; border-radius: 2px; display: block; box-shadow: inset 0 0 0 1px rgba(0,0,0,.5); }
-    .swatch .chips i.lines { background: repeating-linear-gradient(to bottom, #c8e0c8 0 2px, #000 2px 4px); }
-    .swatch .lbl { font-size: 11px; letter-spacing: 1px; opacity: .8; }
-    .swatch.on .lbl { color: var(--brass); opacity: 1; }
 
     /* ---- debug ---- */
     #debug-panel {
@@ -278,7 +300,6 @@
       -webkit-tap-highlight-color: transparent;
     }
     button.osk-key:hover { background: linear-gradient(#4a4a4a 0%, #292929 58%, #171717 100%); }
-    button.osk-key:focus-visible { outline: 2px solid #6ab2ff; outline-offset: 1px; }
     button.osk-key.pressed,
     button.osk-key.latched {
       transform: translateY(2px);
@@ -365,17 +386,24 @@
           <div>Vyberte ROM v ovládacím panelu</div>
           <div>nebo sem přetáhněte ROM, BIN či snapshot</div>
         </div>
+        <button id="sound-hint" class="sound-hint" type="button" hidden>🔇 Zvuk je vypnutý · zapnete ho kliknutím</button>
+        <!-- krátké hlášky (načítání, chyby): nahoře přes obraz, po chvíli zmizí; klik = zavřít -->
+        <div id="status" class="toast" role="status" aria-live="polite" title="Kliknutím zavřít" hidden></div>
       </div>
     </div>
 
-    <!-- POD OBRAZOVKOU: celá obrazovka + LED + stav -->
-    <div class="under">
-      <button id="fullscreen" type="button" title="Přepnout na celou obrazovku (nebo dvojklik na obraz)">⛶ Celá obrazovka</button>
+    <!-- POD OBRAZOVKOU: LED Ondry + ovládání obrazu (vpravo, jako u přehrávačů videa) -->
+    <div class="under" role="toolbar" aria-label="Obraz">
       <div class="leds">
         <span class="led-item"><span class="led led-green" id="led-1"></span>LED1</span>
         <span class="led-item"><span class="led led-yellow" id="led-2"></span>LED2</span>
       </div>
-      <span id="status">Čekám na ROM…</span>
+      <label class="ctl pick" title="Barva stínítka">
+        <i class="chip" id="display-chip" aria-hidden="true"></i>
+        <select id="display-color" aria-label="Barva stínítka"></select>
+      </label>
+      <button type="button" class="ctl" id="btn-scanlines" aria-pressed="true" title="Řádkování obrazu (scanlines)"><i class="chip lines" aria-hidden="true"></i>Scanlines</button>
+      <button type="button" class="ctl" id="fullscreen" title="Přepnout na celou obrazovku (nebo dvojklik na obraz)">⛶ Celá obrazovka</button>
     </div>
 
   <section id="onscreen-keyboard" class="onscreen-keyboard" aria-label="Dotyková klávesnice Ondry">
@@ -436,16 +464,11 @@
   </section>
 
     <div id="debug-panel">
-      <pre id="debug-output">CPU stav se zobrazí po spuštění…</pre>
+      <pre id="debug-output"></pre>
     </div>
 
     <!-- OVLÁDACÍ SLOUPEC -->
     <div class="rail">
-      <div class="grp">
-        <span class="label">ROM</span>
-        <div class="presets" id="rom-presets"></div>
-      </div>
-
       <!-- EPROM = dvě patice A a B -->
       <div class="slot" id="rom-slot" title="EPROM v paticích A a B (2716 / 2732 / 2764)">
         <svg class="media" viewBox="0 0 90 72" aria-hidden="true">
@@ -467,11 +490,14 @@
           <div class="top">
             <span class="kind">EPROM</span>
             <span class="acts">
-              <button class="act" id="rom-load-a" type="button" title="Vlastní EPROM do patice A">A</button>
-              <button class="act" id="rom-load-b" type="button" title="Vlastní EPROM do patice B (nepovinná)">B</button>
+              <button class="act" id="rom-load-a" type="button" title="Vložit vlastní EPROM do patice A">A</button>
+              <button class="act" id="rom-load-b" type="button" title="Vložit vlastní EPROM do patice B (nepovinná)">B</button>
             </span>
           </div>
-          <span class="name" id="rom-name">— vložit —</span>
+          <select id="rom-select" class="rom-select empty" aria-label="ROM" title="Sada ROM (výměna = vypnutí a zapnutí počítače)">
+            <option value="" disabled selected>— vyberte ROM —</option>
+            <option value="custom" id="rom-custom-opt" hidden></option>
+          </select>
         </div>
         <input type="file" id="rom-file-a" accept=".rom,.bin,.img,.raw,.eprom,application/octet-stream">
         <input type="file" id="rom-file-b" accept=".rom,.bin,.img,.raw,.eprom,application/octet-stream">
@@ -550,14 +576,6 @@
         </div>
       </div>
 
-      <div class="grp">
-        <span class="label">Obraz</span>
-        <div class="palette" id="display">
-          <button type="button" class="swatch" id="btn-scanlines" aria-pressed="true">
-            <span class="chips"><i class="lines"></i></span><span class="lbl">Scanlines</span>
-          </button>
-        </div>
-      </div>
     </div>
 
     <!-- DOLNÍ ODDĚLOVAČ -->
@@ -573,13 +591,13 @@
 
   <h3>Spuštění a ovládání</h3>
   <ul>
-    <li>V panelu ROM vyberte jednu z předvoleb, nebo tlačítky A a B nahrajte vlastní obrazy EPROM do patic.</li>
+    <li>V šachtě EPROM vyberte sadu ROM z nabídky, nebo tlačítky A a B nahrajte vlastní obrazy EPROM do patic.</li>
     <li>Program nahraje blokový BIN přímo do RAM a spustí jej od uložené startovací adresy.</li>
     <li>Kazeta: vložte soubor <code>.tap</code> a v Ondře spusťte nahrávání. Páska se točí, jen když Ondra zapne motor magnetofonu; ▶ ji přetočí na začátek, Reset také. Průběh je vidět u kazety a signál je slyšet v reproduktoru.</li>
     <li>ROM, BIN, kazetu <code>.tap</code> i snapshot <code>.esnap</code> lze také přetáhnout myší na obrazovku.</li>
     <li>Spuštění z odkazu: <code>?ROM=Ondra_ViLi_v25&amp;BIN=IJChZ</code> spustí ROM z adresáře <code>roms/</code> a po jejím startu zavede program z <code>bins/</code> (přípona <code>.bin</code> se doplní automaticky). <code>?ROM=Ondra_ViLi_v27&amp;TAP=jmeno</code> vloží kazetu z <code>tapes/</code> (přípona <code>.tap</code>); nahrávání pak spustíte v ROM.</li>
     <li>Reset uvede počítač do výchozího stavu, Pauza zastaví a znovu spustí emulaci, Zvuk ho ztlumí, NMI odpovídá bočnímu tlačítku skutečné Ondry.</li>
-    <li>Při spuštění z odkazu prohlížeč pustí zvuk až po prvním kliknutí nebo stisku klávesy.</li>
+    <li>Zvuk je zapnutý, ale rozezní se až po prvním kliknutí nebo stisku klávesy — do té doby to hlásí štítek na obrazovce.</li>
     <li>Uložit vytvoří přenositelný snapshot <code>.esnap</code>; Nahrát obnoví CPU, RAM, ROM, video i zvuk přesně do uloženého okamžiku.</li>
     <li>Obraz: barva luminoforu a scanlines; volba se pamatuje. Dvojklik na obraz přepne celou obrazovku.</li>
     <li>Debug ukazuje registry CPU, stránkování, video režim a stav klávesnice.</li>
@@ -600,7 +618,7 @@
 <script src="ESnap.js?v=1.0"></script>
 <script src="Z80.js?v=rc1-audio1"></script>
 <script src="SN76489.js?v=rc1-audio1"></script>
-<script src="ondra.js?v=rc1-tape1"></script>
+<script src="ondra.js?v=rc1-tape1-vol1-snd3-rom1-ui1"></script>
 <script>
 // ----------------------------------------------------------------------------
 //  Ovládací panel — sloty médií
@@ -618,7 +636,21 @@ const EPROM_CHIPS = { 2048: '2716', 4096: '2732', 8192: '2764' };
 
 const SLOT_EMPTY = { rom: '— vložit —', bin: '— žádný —', tape: '— žádná —' };
 
+// Šachta EPROM nemá jméno, ale nabídku: předvolby, nebo položka „vlastní“
+// s názvem vložených EPROM / snapshotu.
+const romSel = document.getElementById('rom-select');
+const romCustomOpt = document.getElementById('rom-custom-opt');
+let romCurrent = '';
+function setRomLabel(text) {
+  romCustomOpt.hidden = !text;
+  romCustomOpt.textContent = text || '';
+  romSel.value = romCurrent = text ? 'custom' : '';
+  romSel.title = text || 'Sada ROM (výměna = vypnutí a zapnutí počítače)';
+  romSel.classList.toggle('empty', !text);
+}
+
 function setSlot(kind, text) {
+  if (kind === 'rom') { setRomLabel(text); return; }
   const el = document.getElementById(`${kind}-name`);
   el.textContent = text || SLOT_EMPTY[kind];
   el.classList.toggle('set', !!text);
@@ -626,9 +658,11 @@ function setSlot(kind, text) {
 }
 
 function markPreset(name) {
-  for (const b of document.getElementById('rom-presets').children) {
-    b.classList.toggle('on', b.dataset.id === name);
-  }
+  if (!name) return;
+  romCustomOpt.hidden = true;
+  romSel.value = romCurrent = name;
+  romSel.title = romSel.selectedOptions[0]?.textContent || name;
+  romSel.classList.remove('empty');
 }
 
 async function readFile(file) {
@@ -676,13 +710,18 @@ async function startPreset(name) {
 }
 
 for (const [id, label] of ROM_PRESETS) {
-  const b = document.createElement('button');
-  b.type = 'button';
-  b.dataset.id = id;
-  b.textContent = label;
-  b.addEventListener('click', () => loadPreset(id));
-  document.getElementById('rom-presets').appendChild(b);
+  const o = document.createElement('option');
+  o.value = id;
+  o.textContent = label;
+  romSel.insertBefore(o, romCustomOpt);
 }
+romSel.addEventListener('change', async () => {
+  const id = romSel.value, prev = romCurrent;
+  romSel.blur();                           // klávesy zpět Ondře
+  if (!ROM_PRESETS.some(([p]) => p === id)) return;
+  await loadPreset(id);
+  if (romCurrent !== id) romSel.value = prev;   // načtení selhalo — vrátit původní volbu
+});
 
 // --- vlastní EPROM: patice A je povinná, B volitelná ---
 
@@ -928,9 +967,7 @@ function savePref(key, value) {
 
 function applyScanlines(on) {
   document.getElementById('crt').classList.toggle('no-scanlines', !on);
-  const btn = document.getElementById('btn-scanlines');
-  btn.classList.toggle('on', on);
-  btn.setAttribute('aria-pressed', String(on));
+  document.getElementById('btn-scanlines').setAttribute('aria-pressed', String(on));
 }
 
 document.getElementById('btn-scanlines').addEventListener('click', () => {
@@ -941,23 +978,17 @@ document.getElementById('btn-scanlines').addEventListener('click', () => {
 
 function applyDisplayColor(id) {
   if (!setDisplayColor(id)) return;
-  for (const s of document.querySelectorAll('#display .swatch[data-color]')) {
-    s.classList.toggle('on', s.dataset.color === id);
-  }
+  document.getElementById('display-color').value = id;
+  document.getElementById('display-chip').style.background = DISPLAY_COLORS[id].css;
 }
 
 (() => {
-  const box = document.getElementById('display');
-  const scan = document.getElementById('btn-scanlines');
-  for (const [id, c] of Object.entries(DISPLAY_COLORS)) {
-    const b = document.createElement('button');
-    b.type = 'button';
-    b.className = 'swatch';
-    b.dataset.color = id;
-    b.innerHTML = `<span class="chips"><i style="background:${c.css}"></i><i style="background:#000"></i></span><span class="lbl">${c.label}</span>`;
-    b.addEventListener('click', () => { applyDisplayColor(id); savePref('ondra.color', id); });
-    box.insertBefore(b, scan);
-  }
+  const sel = document.getElementById('display-color');
+  for (const [id, c] of Object.entries(DISPLAY_COLORS)) sel.add(new Option(c.label, id));
+  sel.addEventListener('change', () => {
+    applyDisplayColor(sel.value); savePref('ondra.color', sel.value);
+    document.getElementById('screen').focus?.({ preventScroll: true });
+  });
   applyDisplayColor(DISPLAY_COLORS[loadPref('ondra.color')] ? loadPref('ondra.color') : 'white');
   applyScanlines(loadPref('ondra.scanlines') !== '0');
 })();
