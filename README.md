@@ -121,4 +121,4 @@ node tests/ondra-esnap-roundtrip.test.js
 
 ## Licence
 
-Kód webulátoru: MIT. CPU jádro Z80.js: MIT (Molly Howell / DrGoldfire). JOndra, který posloužil jako technická reference, je licencován GPL-3.0.
+Kód webulátoru je pod licencí MIT, viz `LICENSE`. CPU jádro `Z80.js` je samostatná komponenta pod licencí MIT (Molly Howell / DrGoldfire). Obrazy ROM, programy a logo TESLA jsou materiál třetích stran a licence MIT se na ně nevztahuje, viz `THIRD_PARTY.md`. JOndra (GPL-3.0) posloužil jen jako technická reference, žádný jeho kód projekt neobsahuje.

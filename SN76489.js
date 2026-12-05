@@ -12,14 +12,10 @@ class SN76489 {
   // Melodik používá samostatný krystal 4 MHz.
   static CLOCK_HZ = 4_000_000;
 
-  // Relative output levels used by the JOndra reference implementation.
-  // Register value 0 is loudest, 15 is silent.
-  static VOLUME_TABLE = new Float32Array([
-    25 / 25, 20 / 25, 16 / 25, 13 / 25,
-    10 / 25,  8 / 25,  6 / 25,  5 / 25,
-     4 / 25,  3 / 25,  3 / 25,  2 / 25,
-     2 / 25,  1 / 25,  1 / 25,  0
-  ]);
+  // Attenuation per the TI SN76489A datasheet: each register step is 2 dB,
+  // 0 = loudest, 15 = off. Amplitude = 10^(-2·n/20).
+  static VOLUME_TABLE = Float32Array.from({ length: 16 },
+    (_, n) => (n === 15 ? 0 : Math.pow(10, -n / 10)));
 
   constructor(clockHz = SN76489.CLOCK_HZ) {
     this.clockHz = clockHz;
@@ -149,8 +145,8 @@ class SN76489 {
 
   /**
    * Render all four PSG channels into one mono Float32 PCM buffer.
-   * Tone channels are bipolar square waves. The noise output follows the
-   * JOndra reference implementation: LFSR bit 0 produces 0 or double level.
+   * Tone channels and the noise channel are bipolar square waves: the noise
+   * output follows LFSR bit 0 (+level / -level), with no DC offset.
    */
   renderChannels(buffer, sampleRate, channelGain = 0.18) {
     const phaseSteps = new Float64Array(3);
@@ -169,7 +165,7 @@ class SN76489 {
     }
 
     const noiseStep = this.getNoiseShiftFrequency() / sampleRate;
-    const noiseAmplitude = this.getAmplitude(3) * channelGain * 2;
+    const noiseAmplitude = this.getAmplitude(3) * channelGain;
 
     for (let i = 0; i < buffer.length; i++) {
       let mixed = 0;
@@ -185,8 +181,8 @@ class SN76489 {
         this.tonePhases[channel] = phase;
       }
 
-      if (noiseAmplitude !== 0 && (this.noiseShiftRegister & 1)) {
-        mixed += noiseAmplitude;
+      if (noiseAmplitude !== 0) {
+        mixed += (this.noiseShiftRegister & 1) ? noiseAmplitude : -noiseAmplitude;
       }
 
       this.noisePhase += noiseStep;

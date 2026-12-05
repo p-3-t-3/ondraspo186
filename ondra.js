@@ -7,7 +7,7 @@
 //  Architektura:
 //    CPU:    Z80.js (DrGoldfire, MIT licence)
 //    Video:  Canvas 320×256, interlace VRAM adresování
-//    Zvuk:   AudioWorklet, T-stav přesné přepínání tónů (jako JOndra)
+//    Zvuk:   AudioWorklet, T-stav přesné přepínání tónů
 //    Vstup:  Memory-mapped klávesnice 0xE000–0xE009 (MP0=1)
 //
 //  Paměťová mapa:
@@ -253,7 +253,8 @@ const memBus = {
   io_write(port, val) {
     const lo = port & 0xFF;
     val &= 0xFF;
-    // Maskové dekódování — každý dekodér je nezávislý (jako JOndra)
+    // Neúplné dekódování: každý latch hlídá jen svůj adresní bit (A3, A0, A1),
+    // takže jeden OUT může zapsat do více latchů najednou
     if ((lo & 0x08) === 0) outPort03(val);           // A3=0: řídicí latch
     if ((lo & 0x01) === 0) {                         // A0=0: port 0Ah
       const newStb = (val >> 3) & 1;                 // bit 3 = /STB pro Melodik
@@ -300,13 +301,13 @@ function wrapIORead(port) {
 // ----------------------------------------------------------------------------
 //  Zvukový systém — AudioWorklet, T-stav přesné přepínání
 //
-//  Princip (jako JOndra fillWithSample):
+//  Princip:
 //    Při každém OUT na zvukový port zaznamenáme aktuální T-stav (frameTstates).
 //    Z toho vypočteme pozici v audio bufferu pro daný frame.
 //    Na konci frame pošleme celý buffer do AudioWorklet.
 //    Worklet přehraje sample po samplu — každá změna tónu je časově přesná.
 //
-//  Model zvukového obvodu (multivibrátor V15/V16) — úprava Milana Práčka:
+//  Model zvukového obvodu (multivibrátor V15/V16), podle rady Milana Ptáčka:
 //    Každá hrana záchytného registru (změna na nenulový tón) vygeneruje JEDEN
 //    kladný pulz (půlvlnu sinu) o šířce SND_BURST_MS. Rozteč pulzů určuje
 //    slyšitelnou frekvenci (trik „jiný tón" z návodu — programy, které tvoří
@@ -1639,7 +1640,7 @@ function tapeStatus() {
 //    0x01 + adresa (2B LE) + délka (2B LE) + data  → datový blok
 //    0x02 + startAddr (2B LE)                       → start, konec souboru
 //
-//  Před zápisem: mp1Enabled = true (jako JOndra mem.mapRom(false))
+//  Před zápisem: mp1Enabled = true (RAM místo ROM v 0000–3FFF)
 //  — přímá manipulace bez vedlejších efektů outPort03()
 //  Po zápisu: PC = startAddr, halted = false, pak pokračuje emulace
 // ----------------------------------------------------------------------------
