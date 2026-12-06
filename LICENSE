@@ -19,10 +19,3 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
-
----------------------------------------------------------------------------
-This license covers the emulator source code and its documentation only.
-Z80.js is a separate MIT-licensed component by Molly Howell; its own notice
-is kept in the file. ROM images, programs and the TESLA logo bundled with
-the emulator are third-party material and are NOT covered by this license.
-See THIRD_PARTY.md.
