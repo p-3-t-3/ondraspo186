@@ -678,7 +678,11 @@ function cyclesPerFrame() {
 function emulatorFrame() {
   // Skrytá karta: setInterval by běžel dál (jen přiškrcený), takže stát.
   if (!running || paused || document.hidden) return;
+  runFrame(true);
+}
 
+// Jeden snímek stroje; output = false ho odemuluje bez obrazu a zvuku.
+function runFrame(output) {
   // Přerušení na začátek frame — Z80.js interrupt() je jednorázové (edge trigger)
   try { cpu.interrupt(false, 0xFF); }
   catch(e) { console.error('Chyba při obsluze INT:', e); }
@@ -701,7 +705,7 @@ function emulatorFrame() {
 
   // Skutečný hardware začne VRAM číst až nyní. Během aktivních řádků DMA
   // zastaví CPU, takže jednorázový snímek VRAM je pro tento model dostačující.
-  renderFrame();
+  if (output) renderFrame();
 
   // IRQ handler mohl v prvních 5120 T změnit VEN nebo naprogramovat výšku
   // obrazu. Příděl CPU proto určujeme až podle stavu na začátku obrazové DMA.
@@ -710,7 +714,8 @@ function emulatorFrame() {
   // Během obrazové DMA CPU stojí, ale páska se točí dál.
   if (cycles < FRAME_TSTATES) advanceTape(FRAME_TSTATES - cycles);
 
-  _flushAudioFrame(target);
+  if (output) _flushAudioFrame(target);
+  else _audioFramePos = 0;
   totalFrames++;
   dbgIoReads = 0;
 }
@@ -919,8 +924,9 @@ function updateLeds() {
 //  Reset stavu emulátoru
 // ----------------------------------------------------------------------------
 
-function _resetState() {
-  mem.fill(0x00);
+// keepRam = teplý reset jako tlačítko RESET na skutečné Ondře.
+function _resetState(keepRam = false) {
+  if (!keepRam) mem.fill(0x00);
   port03 = 0x00; port0A = 0xFF; port09 = 0xFF; melodikStb = 0;
   if (psg) psg.reset();
   if (melodikBusyTimer) { clearTimeout(melodikBusyTimer); melodikBusyTimer = null; }
@@ -1640,6 +1646,8 @@ function tapeStatus() {
 //    0x01 + adresa (2B LE) + délka (2B LE) + data  → datový blok
 //    0x02 + startAddr (2B LE)                       → start, konec souboru
 //
+//  Program se startovní adresou: nejdřív teplý reset a náběh monitoru
+//  (restartMonitor), data bez startu jdou do běžícího stroje.
 //  Před zápisem: mp1Enabled = true (RAM místo ROM v 0000–3FFF)
 //  — přímá manipulace bez vedlejších efektů outPort03()
 //  Po zápisu: PC = startAddr, halted = false, pak pokračuje emulace
@@ -1664,6 +1672,18 @@ function loadBinary(input) {
     setStatus('BIN nebyl načten');
   };
   reader.readAsArrayBuffer(file);
+}
+
+// Jako stisk RESET před nahráním z kazety. Běžící program mohl zakázat
+// přerušení, vypnout obraz nebo přepsat systémovou ROM zkopírovanou do RAM.
+// Reset vrátí EPROM a monitor se znovu nastaví; RAM, kterou nepoužívá, zůstává.
+const BIN_WARMUP_FRAMES = 50;
+
+function restartMonitor() {
+  _resetState(true);
+  cpu.reset();
+  for (let i = 0; i < BIN_WARMUP_FRAMES; i++) runFrame(false);
+  updateLeds();
 }
 
 // Zavede BIN data do RAM a nastaví PC; při chybě vyhodí výjimku
@@ -1700,6 +1720,8 @@ function applyBinary(data, name) {
         throw new Error(`Neznámý typ bloku 0x${typ.toString(16)} na offsetu ${pos - 1}.`);
       }
     }
+
+    if (startAddr !== null && cpu) restartMonitor();
 
     mp1Enabled = true;
     parsedBlocks.forEach((block, index) => {

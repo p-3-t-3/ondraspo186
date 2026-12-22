@@ -592,7 +592,7 @@
   <h3>Spuštění a ovládání</h3>
   <ul>
     <li>V šachtě EPROM vyberte sadu ROM z nabídky, nebo tlačítky A a B nahrajte vlastní obrazy EPROM do patic.</li>
-    <li>Program nahraje blokový BIN přímo do RAM a spustí jej od uložené startovací adresy.</li>
+    <li>Program nahraje blokový BIN přímo do RAM a spustí jej od uložené startovací adresy. Předtím Ondru resetuje jako tlačítkem RESET (obsah RAM zůstává); BIN bez startovací adresy jde do běžícího stroje.</li>
     <li>Kazeta: vložte soubor <code>.tap</code> a v Ondře spusťte nahrávání. Páska se točí, jen když Ondra zapne motor magnetofonu; ▶ ji přetočí na začátek, Reset také. Průběh je vidět u kazety a signál je slyšet v reproduktoru.</li>
     <li>ROM, BIN, kazetu <code>.tap</code> i snapshot <code>.esnap</code> lze také přetáhnout myší na obrazovku.</li>
     <li>Spuštění z odkazu: <code>?ROM=Ondra_ViLi_v25&amp;BIN=IJChZ</code> spustí ROM z adresáře <code>roms/</code> a po jejím startu zavede program z <code>bins/</code> (přípona <code>.bin</code> se doplní automaticky). <code>?ROM=Ondra_ViLi_v27&amp;TAP=jmeno</code> vloží kazetu z <code>tapes/</code> (přípona <code>.tap</code>); nahrávání pak spustíte v ROM.</li>
