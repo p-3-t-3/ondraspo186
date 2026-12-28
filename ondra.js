@@ -265,6 +265,9 @@ const memBus = {
       // Sestupná hrana STB (1→0): zapsat port09 do SN76489
       // Protokol: OUT(0xFE,0x1F) → OUT(0xFD,byte) → OUT(0xFE,0x17)
       if (psg && melodikStb === 1 && newStb === 0) {
+        // Dohnat zvuk Melodiku po T-stav zápisu, aby zápisy uvnitř snímku
+        // zněly ve správný okamžik (a přehrávání vzorků přes hlasitost).
+        _fillAudioFrame(frameTstates, cyclesPerFrame());
         psg.write(port09);
         // Simulace BUSY odezvy čipu: bit 5 na 0xE00F na 0 (BUSY=active low)
         // Detekční rutina čte 0xE00F a testuje bit 5 — 0 = Melodik přítomen
@@ -340,6 +343,7 @@ let cassetteOut = 0;
 // Audio frame buffer (plněn během frame, posílán do worklet)
 let _audioFrameBuf = null;
 let _audioFramePos = 0;
+let _psgFrameBuf   = null; // Melodik, renderovaný průběžně do _audioFramePos
 let _audioTone     = 0;
 let _audioCas      = 0;
 let _audioTape     = 0;    // bity 5-4 audio bufferu
@@ -550,6 +554,7 @@ function _initAudioFrame() {
   if (!audioCtx) return;
   const samplesPerFrame = Math.ceil(audioCtx.sampleRate / FRAMES_PER_SEC);
   _audioFrameBuf = new Uint8Array(samplesPerFrame);
+  _psgFrameBuf   = new Float32Array(samplesPerFrame);
   _audioFramePos = 0;
 }
 
@@ -560,6 +565,11 @@ function _fillAudioFrame(toTstate, totalTstates) {
     Math.floor(toTstate / totalTstates * _audioFrameBuf.length),
     _audioFrameBuf.length
   );
+  // Melodik (SN76489) se stejnými registry až po tento okamžik.
+  if (psg && _psgFrameBuf && targetPos > _audioFramePos) {
+    psg.renderChannels(_psgFrameBuf.subarray(_audioFramePos, targetPos),
+      audioCtx.sampleRate, MELODIK_CHANNEL_GAIN);
+  }
   const packed = _audioTape | ((_audioTone & 0x07) << 1) | (_audioCas & 0x01);
   while (_audioFramePos < targetPos) _audioFrameBuf[_audioFramePos++] = packed;
 }
@@ -569,12 +579,8 @@ function _flushAudioFrame(totalTstates) {
   _fillAudioFrame(totalTstates, totalTstates);
   if (!window._soundNode || !_audioFrameBuf) { _audioFramePos = 0; return; }
 
-  // Melodik (SN76489): renderovat frame do Float32 bufferu
-  let psgBuf = null;
-  if (psg && audioCtx) {
-    psgBuf = new Float32Array(_audioFrameBuf.length);
-    psg.renderChannels(psgBuf, audioCtx.sampleRate, MELODIK_CHANNEL_GAIN);
-  }
+  // Melodik (SN76489): snímek vyrenderovaný průběžně v _fillAudioFrame
+  const psgBuf = psg && _psgFrameBuf ? new Float32Array(_psgFrameBuf) : null;
 
   const copy = new Uint8Array(_audioFrameBuf);
   const transfers = psgBuf ? [copy.buffer, psgBuf.buffer] : [copy.buffer];

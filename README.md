@@ -117,6 +117,7 @@ Testy formátu lze spustit v Node.js:
 ```sh
 node tests/esnap.test.js
 node tests/ondra-esnap-roundtrip.test.js
+node tests/melodik-audio.test.js
 ```
 
 ## Licence

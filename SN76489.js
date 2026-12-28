@@ -144,9 +144,37 @@ class SN76489 {
   }
 
   /**
+   * One tone channel's contribution to a sample (the phase runs 0..1; the
+   * first half is +amp, the second -amp). A tone above Nyquist is held at
+   * +amp. Otherwise the square wave is box-filtered over the sample: the step
+   * is under half a cycle, so at most one edge falls inside it and the sample
+   * is the time-weighted mean of both levels. This removes most aliasing.
+   */
+  #toneSample(channel, step, amplitude) {
+    if (step >= 0.5) return amplitude;
+    const oldPhase = this.tonePhases[channel];
+    let phase = oldPhase + step;
+    let value;
+    if (phase < 0.5) {
+      value = amplitude;
+    } else if (oldPhase < 0.5) {
+      const after = (phase - 0.5) / step;            // část vzorku po hraně
+      value = amplitude * (1 - 2 * after);
+    } else if (phase < 1) {
+      value = -amplitude;
+    } else {
+      const after = (phase - 1) / step;
+      value = -amplitude * (1 - 2 * after);
+    }
+    if (phase >= 1) phase -= 1;
+    this.tonePhases[channel] = phase;
+    return value;
+  }
+
+  /**
    * Render all four PSG channels into one mono Float32 PCM buffer.
-   * Tone channels and the noise channel are bipolar square waves: the noise
-   * output follows LFSR bit 0 (+level / -level), with no DC offset.
+   * Tone channels are box-filtered bipolar square waves (ultrasonic ones are
+   * held high); the noise output follows LFSR bit 0 (+level / -level).
    */
   renderChannels(buffer, sampleRate, channelGain = 0.18) {
     const phaseSteps = new Float64Array(3);
@@ -155,13 +183,10 @@ class SN76489 {
     for (let channel = 0; channel < 3; channel++) {
       const frequency = this.getToneFrequency(channel);
       phaseSteps[channel] = frequency / sampleRate;
-      // Skutečný Melodik může generovat ultrazvuk (např. 125 kHz při periodě 1),
-      // který analogová cesta nepřehraje. Přímé vzorkování by jej přeložilo zpět
-      // do slyšitelného pásma jako falešný tón. Generátor dál běží a může taktovat
-      // šum, pouze jeho nadnyquistový výstup není přimíchán do audia.
-      amplitudes[channel] = frequency < sampleRate / 2
-        ? this.getAmplitude(channel) * channelGain
-        : 0;
+      // Tón nad Nyquistem (např. 112 kHz při periodě 1) analogová cesta
+      // zprůměruje na „vysokou“ úroveň. Na tom stojí přehrávání vzorků přes
+      // hlasitost (perioda 0/1), proto se takový kanál drží na +amplitudě.
+      amplitudes[channel] = this.getAmplitude(channel) * channelGain;
     }
 
     const noiseStep = this.getNoiseShiftFrequency() / sampleRate;
@@ -171,14 +196,7 @@ class SN76489 {
       let mixed = 0;
 
       for (let channel = 0; channel < 3; channel++) {
-        const amplitude = amplitudes[channel];
-        if (amplitude !== 0) {
-          mixed += this.tonePhases[channel] < 0.5 ? amplitude : -amplitude;
-        }
-
-        let phase = this.tonePhases[channel] + phaseSteps[channel];
-        phase -= Math.floor(phase);
-        this.tonePhases[channel] = phase;
+        mixed += this.#toneSample(channel, phaseSteps[channel], amplitudes[channel]);
       }
 
       if (noiseAmplitude !== 0) {
