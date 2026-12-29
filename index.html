@@ -20,6 +20,10 @@
       --accent: #8fb08f;   /* zelený akcent                     */
       --brass:  #c9a24b;   /* mosazný akcent (aktivní / hover)  */
       --danger: #d98b5f;   /* teplý akcent pro RESET / eject    */
+      --case:   #2c3129;   /* skříň monitoru a desky panelu     */
+      --case-lo:#232720;   /* skříň dole (přechod)              */
+      --mask:   #454d41;   /* maska kolem obrazovky — dole      */
+      --mask-lo:#333930;   /* maska kolem obrazovky — nahoře    */
     }
     * { box-sizing: border-box; margin: 0; padding: 0; }
     body {
@@ -34,24 +38,39 @@
     .app {
       display: grid; gap: 14px 18px;
       grid-template-columns: min-content min-content;
-      grid-template-rows: min-content min-content min-content min-content 1fr min-content;
+      grid-template-rows: min-content min-content min-content 1fr min-content;
       align-items: start;
     }
     .head  { grid-column: 1; grid-row: 1; }
     .stage { grid-column: 1; grid-row: 2; }
-    .under { grid-column: 1; grid-row: 3; }
-    .onscreen-keyboard { grid-column: 1; grid-row: 4; }
-    #debug-panel { grid-column: 1; grid-row: 5; }
-    .rail  { grid-column: 2; grid-row: 2 / span 4; }
-    .foot  { grid-column: 1 / span 2; grid-row: 6; }
+    .onscreen-keyboard { grid-column: 1; grid-row: 3; }
+    #debug-panel { grid-column: 1; grid-row: 4; }
+    .rail  { grid-column: 2; grid-row: 2 / span 3; }
+    .foot  { grid-column: 1 / span 2; grid-row: 5; }
 
     .ondra-logo { display: block; width: 100%; height: auto; }
 
+    /* ---- skříň monitoru: tenká tmavá skříň, v ní široká maska s obrazovkou,
+       dole lišta ovládání obrazu (jako webulátor PMD 85) ---- */
+    .stage {
+      background: linear-gradient(var(--case), var(--case-lo));
+      border: 1px solid var(--edge); border-radius: 18px; padding: 12px 12px 10px;
+      box-shadow: 0 18px 50px rgba(0,0,0,.7), inset 0 1px 0 rgba(255,255,255,.06);
+    }
+    /* Maska: světlo stropu dopadá shora, takže horní část zapuštěné masky je
+       ve stínu a dole světlejší; k obrazovce tmavne — obrazovka působí zapuštěně. */
+    .mask {
+      background: linear-gradient(var(--mask-lo), var(--mask));
+      border: 1px solid var(--edge); border-radius: 14px; padding: 28px 40px;
+      box-shadow: inset 0 1px 0 rgba(255,255,255,.10), inset 1px 0 0 rgba(255,255,255,.04),
+                  inset -1px 0 0 rgba(0,0,0,.25), inset 0 -1px 0 rgba(0,0,0,.45);
+    }
+
     /* ---- CRT ---- */
     .crt {
-      background: #000; border: 14px solid var(--bezel); border-radius: 18px;
-      box-shadow: 0 0 0 2px #000, 0 18px 50px rgba(0,0,0,.7), inset 0 0 60px rgba(0,0,0,.9);
-      padding: 10px; position: relative;
+      background: #000; border-radius: 10px; padding: 10px; position: relative;
+      box-shadow: 0 0 0 1px #000, 0 0 0 3px rgba(0,0,0,.35), 0 0 18px 8px rgba(0,0,0,.35),
+                  inset 0 0 60px rgba(0,0,0,.9);
     }
     /* Obrazovka: velikost .tube nastavuje fitCrt() tak, aby jeden pixel Ondry
        byl vždy celý počet FYZICKÝCH pixelů (k). 640×512 je jen výchozí stav. */
@@ -93,31 +112,37 @@
     /* CRT v celoobrazovkovém režimu — zvětši plátno, zachovej pixely a poměr */
     .stage:fullscreen {
       background: #000; display: flex; align-items: center; justify-content: center;
-      width: 100vw; height: 100vh;
+      width: 100vw; height: 100vh; border: 0; border-radius: 0; padding: 0; box-shadow: none;
     }
-    .stage:fullscreen .crt { border-width: 0; border-radius: 0; box-shadow: none; padding: 0; }
+    .stage:fullscreen .under { display: none; }
+    .stage:fullscreen .mask { padding: 0; border: 0; border-radius: 0; background: #000; box-shadow: none; }
+    .stage:fullscreen .crt { border-radius: 0; box-shadow: none; padding: 0; }
     .stage:fullscreen #overlay { inset: 0; }
 
     /* přetažení souboru na obrazovku */
     .stage.drag .crt { outline: 2px dashed var(--brass); outline-offset: 6px; }
 
-    /* ---- pod obrazovkou: vlevo LED Ondry, vpravo kompaktní ovládání obrazu ----
-       Funkce s více volbami (barva…) = rozbalovací seznam, zap/vyp = tlačítko. */
-    .under { display: flex; align-items: center; justify-content: flex-end; gap: 6px; flex-wrap: wrap; }
-    .leds { display: flex; gap: 12px; align-items: center; margin-right: auto; }
-    .led-item { display: flex; align-items: center; gap: 5px; font-size: 10px; letter-spacing: 1px; opacity: .7; }
+    /* ---- spodní hrana skříně: lišta ovládání obrazu jako čelní panel monitoru ----
+       Vlevo rozbalovací seznam (funkce s více volbami), vpravo zap/vyp tlačítka. */
+    .under { display: flex; align-items: center; gap: 6px; margin-top: 12px; padding: 0 2px; }
+    .under .gap { flex: 1; }
+    /* kontrolky na desce ovládání: CPU (emulátor běží) + LED1 a LED2 Ondry */
+    .lamps { display: flex; align-items: center; gap: 16px; padding: 0 2px; }
+    .led-item { display: flex; align-items: center; gap: 6px; font-size: 10px; letter-spacing: 2px; text-transform: uppercase; color: #9aa596; }
     .led {
       display: inline-block; width: 9px; height: 9px; border-radius: 50%;
       background: #3a4136; flex: none; transition: background .05s, box-shadow .05s;
     }
     .led.on.led-green  { background: #7dff7d; box-shadow: 0 0 8px #7dff7d; }
     .led.on.led-yellow { background: #ffd34d; box-shadow: 0 0 8px #ffd34d; }
+    .led.on.led-run    { background: #7be07b; box-shadow: 0 0 6px #7be07b; }
     .ctl {
       height: 30px; display: inline-flex; align-items: center; gap: 6px;
-      background: #3a4136; color: var(--phos); border: 1px solid var(--edge); border-radius: 7px;
+      background: var(--case-lo); color: var(--phos); border: 1px solid var(--edge); border-radius: 7px;
       padding: 0 12px; font-family: inherit; font-size: 12px; letter-spacing: 1px; cursor: pointer;
+      box-shadow: inset 0 1px 0 rgba(255,255,255,.04);
     }
-    .ctl:hover { background: #47503f; color: var(--brass); }
+    .ctl:hover { background: #363c32; color: var(--brass); }
     .ctl[aria-pressed="true"] { box-shadow: inset 0 0 0 1px rgba(201,162,75,.5); color: var(--brass); }
     .ctl:focus-visible, .ctl.pick:focus-within { outline: 1px solid rgba(201,162,75,.6); outline-offset: 1px; }
     .ctl.pick { padding: 0 6px 0 10px; }
@@ -145,60 +170,79 @@
     @keyframes toast-in { from { opacity: 0; transform: translate(-50%, -6px); } }
     @media (prefers-reduced-motion: reduce) { .toast { animation: none; } }
 
-    /* ---- ovládací sloupec ---- */
+    /* ---- ovládací sloupec: rack přišroubovaných kovových desek (jako PMD 85) ----
+       Každá sekce je samostatná deska se šroubky v rozích, mezi deskami tmavá
+       drážka. Ovládací prvky jsou vystouplá tlačítka. */
     .rail {
-      display: flex; flex-direction: column; gap: 10px;
-      background: var(--panel); padding: 14px; border-radius: 12px; border: 1px solid var(--edge);
-      width: 320px; box-shadow: inset 0 1px 0 rgba(255,255,255,.03);
+      --screw: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cdefs%3E%3CradialGradient id='g' cx='.35' cy='.3' r='.8'%3E%3Cstop offset='0' stop-color='%236c7368'/%3E%3Cstop offset='1' stop-color='%23262a23'/%3E%3C/radialGradient%3E%3C/defs%3E%3Ccircle cx='6' cy='6' r='5' fill='url(%23g)' stroke='%23000' stroke-width='.8'/%3E%3Cpath d='M3.4 8.6 8.6 3.4' stroke='%23111' stroke-width='1.3'/%3E%3C/svg%3E");
+      display: flex; flex-direction: column; gap: 5px;
+      background: #12140f; padding: 5px; border-radius: 14px; border: 1px solid var(--edge);
+      width: 372px; box-shadow: 0 18px 50px rgba(0,0,0,.6);
     }
-    .rail .grp { display: flex; flex-direction: column; gap: 8px; }
-    .rail hr { width: 100%; height: 1px; border: 0; background: var(--edge); opacity: .6; margin: 2px 0; }
-    .label { font-size: 10px; letter-spacing: 2px; opacity: .55; text-transform: uppercase; }
+    .plate {
+      position: relative; border: 1px solid var(--edge); border-radius: 4px;
+      background:
+        var(--screw) left 7px top 7px / 10px 10px no-repeat,
+        var(--screw) right 7px top 7px / 10px 10px no-repeat,
+        var(--screw) left 7px bottom 7px / 10px 10px no-repeat,
+        var(--screw) right 7px bottom 7px / 10px 10px no-repeat,
+        linear-gradient(var(--case), var(--case-lo));
+      box-shadow: inset 0 1px 0 rgba(255,255,255,.07), inset 0 -1px 0 rgba(0,0,0,.4);
+    }
+    .plate:first-child { border-top-left-radius: 10px; border-top-right-radius: 10px; }
+    .plate:last-child  { border-bottom-left-radius: 10px; border-bottom-right-radius: 10px; }
+    .rail .grp { display: flex; flex-direction: column; gap: 10px; padding: 16px 22px 18px; }
+    .label { font-size: 11px; letter-spacing: 2px; opacity: .6; text-transform: uppercase; }
 
-    /* výběr ROM — rozbalovací nabídka v šachtě EPROM (jako IQ 151 a Maťo) */
-    .rom-select {
-      width: 100%; min-width: 0; background: var(--act); color: var(--brass);
-      border: 1px solid var(--edge); border-radius: 6px; padding: 4px 6px;
-      font-family: inherit; font-size: 12px; cursor: pointer;
+    /* vystouplé tlačítko desky — společný vzhled */
+    .slot .act, .btns button {
+      background: linear-gradient(#3b4237, #30362d); color: var(--phos);
+      border: 1px solid var(--edge); border-radius: 7px; cursor: pointer;
+      box-shadow: inset 0 1px 0 rgba(255,255,255,.09), 0 2px 3px rgba(0,0,0,.55);
     }
-    .rom-select:hover { background: var(--act-hi); }
+    .slot .act:hover, .btns button:hover { background: linear-gradient(#444c40, #373e33); color: var(--brass); }
+    .slot .act:active, .btns button:active { box-shadow: inset 0 1px 2px rgba(0,0,0,.6); transform: translateY(1px); }
+
+    /* výběr ROM — rozbalovací nabídka zapuštěná v desce EPROM */
+    .rom-select {
+      width: 100%; min-width: 0; background: #1b1e18; color: var(--brass);
+      border: 1px solid var(--edge); border-radius: 6px; padding: 5px 6px;
+      font-family: inherit; font-size: 12px; cursor: pointer;
+      box-shadow: inset 0 1px 2px rgba(0,0,0,.6);
+    }
+    .rom-select:hover { background: #20241d; }
     .rom-select:focus { outline: 1px solid rgba(201,162,75,.5); }
     .rom-select.empty { color: #7c877a; }
 
-    /* médijní šachta (EPROM / program / kazeta) */
-    .slot {
-      display: flex; align-items: center; gap: 14px;
-      background: var(--slot); border: 1px solid var(--edge); border-radius: 10px; padding: 10px 14px;
-      box-shadow: inset 0 1px 0 rgba(255,255,255,.03), inset 0 0 24px rgba(0,0,0,.55);
-    }
+    /* médium (EPROM / program / kazeta) — deska:
+       ┌ ikona ┐  DRUH  [ovládací tlačítka]
+       └ ikona ┘  jméno přes celou zbývající šířku */
+    .slot { display: flex; align-items: center; gap: 14px; padding: 18px 20px 18px 24px; }
     .slot > svg.media { width: 50px; height: auto; flex: none; }
-    .slot .body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 6px; }
-    .slot .top { display: flex; align-items: center; gap: 12px; }
-    .slot .kind { font-size: 11px; letter-spacing: 2px; text-transform: uppercase; color: #7c877a; flex: none; }
+    .slot .body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 8px; }
+    .slot .top { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 10px; }
+    .slot .kind { font-size: 13px; letter-spacing: 1px; text-transform: uppercase; color: #c3ccbf; flex: none; }
     .slot .acts { display: flex; gap: 6px; }
-    .slot .name { font-size: 12px; color: #5f6a5d; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .slot .name { font-size: 12px; color: #6a7568; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .slot .name.set { color: var(--brass); }
     .slot input[type=file] { display: none; }
     .slot.off { opacity: .55; }
 
     .slot .act {
       width: 30px; height: 28px; display: grid; place-items: center; padding: 0;
-      background: var(--act); color: var(--phos); border: 1px solid var(--edge); border-radius: 6px; cursor: pointer;
       font-family: inherit; font-size: 12px; font-weight: bold;
     }
-    .slot .act:hover { background: var(--act-hi); color: var(--brass); }
-    .slot .act .ic { width: 16px; height: 16px; display: block; pointer-events: none; }
-    .slot .act:disabled { opacity: .3; cursor: not-allowed; }
-    .slot .act:disabled:hover { background: var(--act); color: inherit; }
+    .slot .act .ic { width: 15px; height: 15px; display: block; pointer-events: none; }
+    .slot .act:disabled { opacity: .35; cursor: not-allowed; }
+    .slot .act:disabled:hover { background: linear-gradient(#3b4237, #30362d); color: var(--phos); }
+    .slot .act:disabled:active { transform: none; box-shadow: inset 0 1px 0 rgba(255,255,255,.09), 0 2px 3px rgba(0,0,0,.55); }
 
-    /* obecná tlačítka */
-    .btns { display: flex; gap: 8px; }
+    /* tlačítka ovládání */
+    .btns { display: flex; gap: 10px; }
     .btns button {
-      flex: 1; background: #3a4136; color: var(--phos); border: 1px solid var(--edge); border-radius: 7px;
-      padding: 9px 6px; font-family: inherit; font-size: 12px; letter-spacing: 1px; cursor: pointer;
+      flex: 1; padding: 8px 6px; font-family: inherit; font-size: 12px; letter-spacing: 1px;
     }
-    .btns button:hover { background: #47503f; }
-    #btn-reset:hover { color: var(--danger); box-shadow: inset 0 0 0 1px rgba(217,139,95,.4); }
+    #btn-reset:hover { color: var(--danger); }
 
 
     /* ---- debug ---- */
@@ -329,19 +373,35 @@
     .osk-key.osk-wide-label { font-size: clamp(8px, 2.35vw, 13px); font-weight: 700; }
 
 
-    /* Úzké okno: vše pod sebe — logo, obrazovka, klávesnice, panel. */
-    @media (max-width: 1040px), (pointer: coarse) and (orientation: portrait) {
+    /* Úzké okno, tablet, telefon (skříň + panel vedle sebe potřebují ~1210 px):
+       vše pod sebe — logo, obrazovka, klávesnice, panel. Hranici má stejnou
+       i NARROW_MQ ve skriptu (fitCrt). */
+    @media (max-width: 1210px), (pointer: coarse) and (orientation: portrait) {
       body { padding: 8px; justify-content: flex-start; }
       .app {
         width: min(100%, 688px);
         grid-template-columns: minmax(0, 1fr);
         grid-template-rows: none;
       }
-      .head, .stage, .under, .onscreen-keyboard, .rail, #debug-panel, .foot { grid-column: 1; grid-row: auto; }
-      .rail { width: 100%; }
-      .crt { border-width: 8px; border-radius: 12px; padding: 6px; }
+      .head, .stage, .onscreen-keyboard, .rail, #debug-panel, .foot { grid-column: 1; grid-row: auto; }
+      .stage { padding: 6px; border-radius: 14px; }
+      .mask  { padding: 12px 14px; border-radius: 10px; }
+      .crt   { padding: 6px; border-radius: 8px; }
       #overlay { inset: 6px; }
+      .under { flex-wrap: wrap; justify-content: center; row-gap: 8px; margin-top: 8px; }
+      .under .gap { display: none; }
+      .rail { width: 100%; }
+      .rail .grp { padding: 16px 18px 18px; }
+      .slot { padding: 16px 16px 16px 20px; gap: 12px; }
       .onscreen-keyboard { width: 100%; margin-top: 0; }
+      .foot { flex-wrap: wrap; }
+    }
+    /* Telefon (na výšku i na šířku): scanlines a celá obrazovka tu nemají smysl
+       (iPhone celou obrazovku pro prvek stránky neumí, na Androidu ji přepne
+       dvojklik na obraz) — tlačítka schováme, překryv scanlines vypneme. */
+    @media (max-width: 720px), (pointer: coarse) and (max-height: 500px) {
+      #btn-scanlines, #fullscreen { display: none; }
+      #scanlines { display: none; }
     }
     @media (pointer: coarse) and (orientation: portrait),
            (max-width: 720px) and (orientation: portrait) {
@@ -376,7 +436,7 @@
 
     <!-- OBRAZOVKA -->
     <div class="stage" id="stage">
-      <div class="crt" id="crt">
+      <div class="mask"><div class="crt" id="crt">
         <div class="tube" id="tube">
           <canvas id="screen" width="320" height="256"></canvas>
           <canvas id="scanlines" width="1" height="512" aria-hidden="true"></canvas>
@@ -389,21 +449,18 @@
         <button id="sound-hint" class="sound-hint" type="button" hidden>🔇 Zvuk je vypnutý · zapnete ho kliknutím</button>
         <!-- krátké hlášky (načítání, chyby): nahoře přes obraz, po chvíli zmizí; klik = zavřít -->
         <div id="status" class="toast" role="status" aria-live="polite" title="Kliknutím zavřít" hidden></div>
-      </div>
-    </div>
+      </div></div>
 
-    <!-- POD OBRAZOVKOU: LED Ondry + ovládání obrazu (vpravo, jako u přehrávačů videa) -->
-    <div class="under" role="toolbar" aria-label="Obraz">
-      <div class="leds">
-        <span class="led-item"><span class="led led-green" id="led-1"></span>LED1</span>
-        <span class="led-item"><span class="led led-yellow" id="led-2"></span>LED2</span>
+      <!-- SPODNÍ HRANA SKŘÍNĚ: ovládání obrazu -->
+      <div class="under" role="toolbar" aria-label="Obraz">
+        <label class="ctl pick" title="Barva stínítka">
+          <i class="chip" id="display-chip" aria-hidden="true"></i>
+          <select id="display-color" aria-label="Barva stínítka"></select>
+        </label>
+        <span class="gap"></span>
+        <button type="button" class="ctl" id="btn-scanlines" aria-pressed="true" title="Řádkování obrazu (scanlines)"><i class="chip lines" aria-hidden="true"></i>Scanlines</button>
+        <button type="button" class="ctl" id="fullscreen" title="Přepnout na celou obrazovku (nebo dvojklik na obraz)">⛶ Celá obrazovka</button>
       </div>
-      <label class="ctl pick" title="Barva stínítka">
-        <i class="chip" id="display-chip" aria-hidden="true"></i>
-        <select id="display-color" aria-label="Barva stínítka"></select>
-      </label>
-      <button type="button" class="ctl" id="btn-scanlines" aria-pressed="true" title="Řádkování obrazu (scanlines)"><i class="chip lines" aria-hidden="true"></i>Scanlines</button>
-      <button type="button" class="ctl" id="fullscreen" title="Přepnout na celou obrazovku (nebo dvojklik na obraz)">⛶ Celá obrazovka</button>
     </div>
 
   <section id="onscreen-keyboard" class="onscreen-keyboard" aria-label="Dotyková klávesnice Ondry">
@@ -470,7 +527,7 @@
     <!-- OVLÁDACÍ SLOUPEC -->
     <div class="rail">
       <!-- EPROM = dvě patice A a B -->
-      <div class="slot" id="rom-slot" title="EPROM v paticích A a B (2716 / 2732 / 2764)">
+      <div class="slot plate" id="rom-slot" title="EPROM v paticích A a B (2716 / 2732 / 2764)">
         <svg class="media" viewBox="0 0 90 72" aria-hidden="true">
           <g fill="#8a8f86">
             <rect x="14" y="8"  width="6" height="6"/><rect x="14" y="20" width="6" height="6"/>
@@ -504,7 +561,7 @@
       </div>
 
       <!-- PROGRAM = blokový BIN zavedený přímo do RAM -->
-      <div class="slot" id="bin-slot" title="Program BIN — zavede se přímo do RAM a spustí">
+      <div class="slot plate" id="bin-slot" title="Program BIN — zavede se přímo do RAM a spustí">
         <svg class="media" viewBox="0 0 90 72" aria-hidden="true">
           <path d="M24 6h32l12 12v48H24z" fill="#2b2f28" stroke="#000"/>
           <path d="M56 6v12h12" fill="#151713" stroke="#000"/>
@@ -528,7 +585,7 @@
       </div>
 
       <!-- KAZETA = TAP přehrávaný do vstupu magnetofonu, běží s motorem -->
-      <div class="slot" id="tape-slot" title="Kazeta TAP — hraje, když Ondra zapne motor magnetofonu">
+      <div class="slot plate" id="tape-slot" title="Kazeta TAP — hraje, když Ondra zapne motor magnetofonu">
         <svg class="media" viewBox="0 0 90 72" aria-hidden="true">
           <rect x="10" y="14" width="70" height="44" rx="5" fill="#2b2f28" stroke="#000"/>
           <rect x="16" y="20" width="58" height="20" rx="3" fill="#151713"/>
@@ -556,14 +613,20 @@
         <input type="file" id="tape-file" accept=".tap">
       </div>
 
-      <hr>
-
-      <div class="grp">
+      <div class="grp plate">
+        <div class="lamps">
+          <span class="led-item"><span class="led led-run" id="power-led" role="img" aria-label="Emulátor stojí" title="Emulátor stojí"></span>CPU</span>
+          <span class="led-item" title="LED1 Ondry (port 0Ah, bit 0)"><span class="led led-green" id="led-1"></span>LED1</span>
+          <span class="led-item" title="LED2 Ondry (port 0Ah, bit 1)"><span class="led led-yellow" id="led-2"></span>LED2</span>
+        </div>
         <div class="btns">
           <button id="btn-reset" type="button">⟲ RESET</button>
           <button id="btn-pause" type="button">⏸ PAUZA</button>
           <button id="btn-sound" type="button" aria-pressed="true" title="Zapnout / vypnout zvuk">🔊 ZVUK</button>
         </div>
+      </div>
+
+      <div class="grp plate">
         <div class="btns">
           <button type="button" onclick="saveSnapshot()" title="Uložit snapshot .esnap">💾 ULOŽIT</button>
           <button type="button" onclick="document.getElementById('snapshot-file').click()" title="Nahrát snapshot .esnap">📂 NAHRÁT</button>
@@ -780,6 +843,21 @@ function updateTapeSlot() {
 }
 setInterval(updateTapeSlot, 250);
 
+// Kontrolka CPU na desce ovládání: svítí, když emulátor opravdu běží.
+// running/paused mění víc míst (ROM, snapshot, pauza), proto se jen čte.
+const powerLed = document.getElementById('power-led');
+let powerLedOn = null;
+function updatePowerLed() {
+  const on = running && !paused;
+  if (on === powerLedOn) return;
+  powerLedOn = on;
+  powerLed.classList.toggle('on', on);
+  const text = on ? 'Emulátor běží' : 'Emulátor stojí';
+  powerLed.title = text; powerLed.setAttribute('aria-label', text);
+}
+setInterval(updatePowerLed, 200);
+updatePowerLed();
+
 async function loadTapeFile(file) {
   try {
     insertTape(await readFile(file), file.name);
@@ -887,7 +965,7 @@ stage.addEventListener('drop', e => {
 const SRC_W = 320, SRC_H = 256;          // nativní rozlišení Ondry
 const SCAN_ALPHA = 1;                    // 1 = čistá černá (původní vzhled)
 const DESK_MAX_CSS_W = 768;              // široké okno: cíl ~640 CSS px, strop 768
-const NARROW_MQ = matchMedia('(max-width: 1040px), (pointer: coarse) and (orientation: portrait)');
+const NARROW_MQ = matchMedia('(max-width: 1210px), (pointer: coarse) and (orientation: portrait)');
 
 const crtEl = document.getElementById('crt');
 const tube = document.getElementById('tube');
