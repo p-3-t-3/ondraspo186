@@ -300,29 +300,13 @@
       user-select: none;
       -webkit-user-select: none;
     }
-    .osk-brand {
-      display: grid;
-      grid-template-columns: auto 1fr auto;
-      align-items: center;
-      gap: 8px;
-      height: 24px;
-      margin: 0 2px 7px;
-      color: #eee;
-      font-family: Arial, sans-serif;
-      font-weight: 700;
-    }
-    .osk-wordmark { display: flex; align-items: center; gap: 5px; font-size: 15px; }
-    .osk-marks { display: flex; gap: 2px; transform: skew(-18deg); }
-    .osk-marks i { display: block; width: 9px; height: 11px; background: #ddd; }
-    .osk-marks i:last-child { background: #2e7fd4; }
-    .osk-blue-line { height: 10px; background: #2e7fd4; }
-    .osk-tesla { padding: 0 4px; font-size: 11px; letter-spacing: .16em; color: #bbb; }
     .osk-row {
       display: grid;
       grid-template-columns: repeat(10, minmax(0, 1fr));
       gap: 4px;
       margin-top: 4px;
     }
+    .osk-row:first-child { margin-top: 0; }
     button.osk-key {
       position: relative;
       min-width: 0;
@@ -464,11 +448,6 @@
     </div>
 
   <section id="onscreen-keyboard" class="onscreen-keyboard" aria-label="Dotyková klávesnice Ondry">
-    <div class="osk-brand" aria-hidden="true">
-      <span class="osk-wordmark"><span class="osk-marks"><i></i><i></i><i></i></span>ondra</span>
-      <span class="osk-blue-line"></span>
-      <span class="osk-tesla">TESLA</span>
-    </div>
   
     <div class="osk-row">
       <button type="button" class="osk-key" data-code="KeyQ" aria-label="Q"><span class="osk-secondary">! &nbsp;1</span><span class="osk-primary">Q</span></button>
