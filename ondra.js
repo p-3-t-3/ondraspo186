@@ -374,6 +374,11 @@ class OndraSound extends AudioWorkletProcessor {
     this._bufPos  = 0;
     this._psgBuf  = null;
     this._psgPos  = 0;
+    // DC blocker (jako kondenzátor na výstupu skutečné Ondry a picoM8):
+    // klidová úroveň kazetového výstupu (-0,2) by jinak posouvala celý
+    // signál a každý výpadek zvukového vlákna (GC, zpoždění) by klepl.
+    this._dcIn    = 0;
+    this._dcOut   = 0;
     this.port.onmessage = (e) => {
       if (e.data.type === 'frame') {
         this._queue.push(e.data);
@@ -388,6 +393,8 @@ class OndraSound extends AudioWorkletProcessor {
         this._burst = 0;
         this._oscTone = 0;
         this._freePh = 0;
+        this._dcIn = 0;
+        this._dcOut = 0;
       }
     };
   }
@@ -454,7 +461,11 @@ class OndraSound extends AudioWorkletProcessor {
         s += this._psgBuf[this._psgPos++];
       }
 
-      out[i] = Math.max(-1, Math.min(1, s));
+      // DC blocker: y[n] = x[n] - x[n-1] + R·y[n-1], R = 0,995 (~38 Hz).
+      const y = s - this._dcIn + 0.995 * this._dcOut;
+      this._dcIn = s;
+      this._dcOut = y;
+      out[i] = Math.max(-1, Math.min(1, y));
     }
     return true;
   }
